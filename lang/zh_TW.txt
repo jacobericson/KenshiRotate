@@ -11,5 +11,6 @@ ERR_EQUIPPED=無法旋轉: 物品已裝備
 ERR_SQUARE=無法旋轉: 物品是正方形
 ERR_HOOKS_FAILED=無法旋轉: 儲存/載入掛鉤失敗
 ERR_NO_SPACE=無法旋轉: 空間不足
+ERR_LOCKED=無法旋轉: 此物品欄不接受物品
 NONE=無
 SECONDARY_KEY_PREFIX=副鍵: 

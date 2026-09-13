@@ -11,5 +11,6 @@ ERR_EQUIPPED=No se puede rotar: objeto equipado
 ERR_SQUARE=No se puede rotar: objeto cuadrado
 ERR_HOOKS_FAILED=No se puede rotar: fallo en los hooks de guardado/carga
 ERR_NO_SPACE=No se puede rotar: espacio insuficiente
+ERR_LOCKED=No se puede rotar: este inventario no admite objetos
 NONE=Ninguna
 SECONDARY_KEY_PREFIX=Tecla secundaria: 

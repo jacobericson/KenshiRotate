@@ -11,5 +11,6 @@ ERR_EQUIPPED=Rotation impossible : objet équipé
 ERR_SQUARE=Rotation impossible : objet carré
 ERR_HOOKS_FAILED=Rotation impossible : échec des hooks de sauvegarde/chargement
 ERR_NO_SPACE=Rotation impossible : espace insuffisant
+ERR_LOCKED=Rotation impossible : cet inventaire n'accepte pas d'objets
 NONE=Aucune
 SECONDARY_KEY_PREFIX=Touche secondaire : 

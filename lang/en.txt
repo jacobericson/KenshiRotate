@@ -11,5 +11,6 @@ ERR_EQUIPPED=Cannot rotate: item is equipped
 ERR_SQUARE=Cannot rotate: item is square
 ERR_HOOKS_FAILED=Cannot rotate: save/load hooks failed
 ERR_NO_SPACE=Cannot rotate: not enough space
+ERR_LOCKED=Cannot rotate: this inventory doesn't accept items
 NONE=None
 SECONDARY_KEY_PREFIX=Secondary key: 

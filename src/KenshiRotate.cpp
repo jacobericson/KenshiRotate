@@ -12,6 +12,7 @@
 #include <kenshi/Item.h>
 #include <kenshi/Inventory.h>
 #include <kenshi/InputHandler.h>
+#include <kenshi/RootObjectFactory.h>
 #include <kenshi/gui/InventoryGUI.h>
 
 #include <mygui/MyGUI_Widget.h>
@@ -44,7 +45,6 @@ public:
 	using InventoryGUI::refreshAllSections;
 	using InventoryGUI::refreshSection;
 	using InventoryGUI::placeItemFromMouse;
-	using InventoryGUI::takeCertainAmountFrom;
 	using InventoryGUI::sectionMouseButtonReleased;
 };
 
@@ -105,32 +105,94 @@ static void RefreshIconForItem(InventoryGUI* gui, Item* item)
 	}
 }
 
+// Like InventorySection::existsItemInFootprint, but skips `self` so the rotated
+// fit can be tested while the item still occupies its cells. Also bounded by the
+// content grid, which _addItem throws on.
+static bool IsAreaFree(InventorySection* section, Item* self, int x, int y, int w, int h)
+{
+	int maxW = section->width < (int)section->content.nRows ? section->width : (int)section->content.nRows;
+	int maxH = section->height < (int)section->content.nCols ? section->height : (int)section->content.nCols;
+	if (x < 0 || y < 0 || x + w > maxW || y + h > maxH)
+		return false;
+
+	for (size_t i = 0; i < section->items.size(); ++i)
+	{
+		const InventorySection::SectionItem& si = section->items[i];
+		if (si.item == self)
+			continue;
+		if (x < si.x + si.w && si.x < x + w && y < si.y + si.h && si.y < y + h)
+			return false;
+	}
+	return true;
+}
+
+// Row-major first fit — the order InventorySection::addItem scans in.
+static bool FindFreeSlot(InventorySection* section, Item* self, int w, int h, int& outX, int& outY)
+{
+	for (int y = 0; y + h <= section->height; ++y)
+	{
+		for (int x = 0; x + w <= section->width; ++x)
+		{
+			if (IsAreaFree(section, self, x, y, w, h))
+			{
+				outX = x;
+				outY = y;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+enum RotateResult { ROTATE_OK, ROTATE_NO_SPACE, ROTATE_LOCKED };
+
 // Silent (no player messages) — caller handles error UX and preconditions.
-static bool RotateInSection(Item* item, InventoryGUI* gui, bool targetRotated)
+// All validation happens before the section is touched: InventorySection::addItem
+// is gated (enabled / very-limited slot), so a remove + addItem cycle can orphan
+// the item. The removeItem + _addItem pair used here cannot fail.
+static RotateResult RotateInSection(Item* item, InventoryGUI* gui, bool targetRotated)
 {
 	if (!item || !gui)
-		return false;
+		return ROTATE_NO_SPACE;
 
 	std::string sectionName = item->inventorySection;
 	Inventory* inv = gui->_NV_getInventory();
 	InventorySection* section = inv ? inv->getSection(sectionName) : NULL;
 	if (!section)
-		return false;
+		return ROTATE_NO_SPACE;
 
-	bool wasRotated = RotationState::IsRotated(item);
-	if (wasRotated == targetRotated)
-		return true;
+	if (RotationState::IsRotated(item) == targetRotated)
+		return ROTATE_OK;
+
+	int origX = -1, origY = -1;
+	for (size_t i = 0; i < section->items.size(); ++i)
+	{
+		if (section->items[i].item == item)
+		{
+			origX = section->items[i].x;
+			origY = section->items[i].y;
+			break;
+		}
+	}
+	if (origX < 0)
+		return ROTATE_NO_SPACE;
+
+	// Respect sections the game won't place this item into (animal inventories
+	// are locked with a NULL very-limited slot).
+	if (!section->enabled || !section->isLimitedSlotCompatible(item))
+		return ROTATE_LOCKED;
+
+	int newX, newY;
+	if (!FindFreeSlot(section, item, item->itemHeight, item->itemWidth, newX, newY))
+		return ROTATE_NO_SPACE;
 
 	section->removeItem(item);
-	RotationState::ApplyRotationState(item, targetRotated);
-
-	if (!section->_NV_addItem(item, 1))
+	if (!RotationState::ApplyRotationState(item, targetRotated))
 	{
-		RotationState::ApplyRotationState(item, wasRotated);
-		if (!section->_NV_addItem(item, 1))
-			ErrorLog("[KenshiRotate] CRITICAL: failed to revert item after rotation rejection");
-		return false;
+		section->_NV__addItem(item, origX, origY);
+		return ROTATE_NO_SPACE;
 	}
+	section->_NV__addItem(item, newX, newY);
 
 	auto mapIt = gui->inventorySections.find(sectionName);
 	if (mapIt != gui->inventorySections.end())
@@ -138,7 +200,7 @@ static bool RotateInSection(Item* item, InventoryGUI* gui, bool targetRotated)
 		mapIt->second->refreshIcons(section);
 		RefreshIconForItem(gui, item);
 	}
-	return true;
+	return ROTATE_OK;
 }
 
 static void TryRotateItem(Item* item, InventoryGUI* sourceGUI)
@@ -153,13 +215,16 @@ static void TryRotateItem(Item* item, InventoryGUI* sourceGUI)
 		ou->showPlayerAMessage(Tr(TR_ERR_SQUARE), false);
 		return;
 	}
-	if (!RotationState::hookSaveOK || !RotationState::hookLoadOK)
+	if (!RotationState::HooksReady())
 	{
 		ou->showPlayerAMessage(Tr(TR_ERR_HOOKS_FAILED), false);
 		return;
 	}
 
-	if (!RotateInSection(item, sourceGUI, !RotationState::IsRotated(item)))
+	RotateResult r = RotateInSection(item, sourceGUI, !RotationState::IsRotated(item));
+	if (r == ROTATE_LOCKED)
+		ou->showPlayerAMessage(Tr(TR_ERR_LOCKED), false);
+	else if (r == ROTATE_NO_SPACE)
 		ou->showPlayerAMessage(Tr(TR_ERR_NO_SPACE), false);
 }
 
@@ -186,8 +251,8 @@ static bool g_inQuickTransfer = false;
 
 static bool g_lastTriggerState = false;
 
-// Non-persistence hook failures — surfaced once on first inventory open.
-// Persistence failures have their own gates (RotationState::hookSaveOK/LoadOK).
+// Hook failures — surfaced once on first inventory open. Required hooks
+// additionally gate rotation (RotationState::HooksReady).
 static std::vector<const char*> g_failedHookNames;
 static bool g_hookFailureWarned = false;
 
@@ -240,21 +305,18 @@ void addQuantity_hook(InventoryItemBase* thisptr, int* amount, Item* addedItem, 
 	addQuantity_orig(thisptr, amount, addedItem, section);
 }
 
-Item* (*takeCertainAmountFrom_orig)(InventoryGUI*, Item*, int) = NULL;
+// Every stack split (InventorySection::addItem over max stack, the GUI's
+// takeCertainAmountFrom, trade, drop) copies from the template, so the copy
+// comes back unrotated — while the caller placed it using the source's
+// rotated footprint (grid overrun -> Array2d::BoundsViolation crash).
+Item* (*copyItem_orig)(RootObjectFactory*, Item*) = NULL;
 
-Item* takeCertainAmountFrom_hook(InventoryGUI* thisptr, Item* baseItem, int amount)
+Item* copyItem_hook(RootObjectFactory* thisptr, Item* from)
 {
-	bool sourceRotated = baseItem && RotationState::IsRotated(baseItem);
-
-	Item* newItem = takeCertainAmountFrom_orig(thisptr, baseItem, amount);
-
-	if (newItem && newItem != baseItem && sourceRotated)
-	{
-		RotationState::SwapItemDimensions(newItem);
-		RotationState::SetTracked(newItem, true);
-	}
-
-	return newItem;
+	Item* copy = copyItem_orig(thisptr, from);
+	if (copy && from && RotationState::IsRotated(from))
+		RotationState::ApplyRotationState(copy, true);
+	return copy;
 }
 
 static void TryRotateCursorItem()
@@ -277,7 +339,7 @@ static void TryRotateCursorItem()
 		ou->showPlayerAMessage(Tr(TR_ERR_SQUARE), false);
 		return;
 	}
-	if (!RotationState::hookSaveOK || !RotationState::hookLoadOK)
+	if (!RotationState::HooksReady())
 	{
 		ou->showPlayerAMessage(Tr(TR_ERR_HOOKS_FAILED), false);
 		return;
@@ -606,7 +668,7 @@ __declspec(dllexport) void startPlugin()
 	DetectLanguage();
 	RotateSettings::Init();
 
-	// okFlag is non-NULL only for the two persistence hooks.
+	// okFlag is non-NULL only for the required hooks (RotationState::HooksReady).
 	struct HookEntry
 	{
 		const char* name;
@@ -633,7 +695,7 @@ __declspec(dllexport) void startPlugin()
 		HOOK_ENTRY("OptionsWindow::_NV_update",               OptionsWindow::_NV_update,                      OptionsWindow_update_hook,         OptionsWindow_update_orig,         NULL),
 		HOOK_ENTRY("InventoryGUI::placeItemFromMouse",        InventoryGUIAccess::placeItemFromMouse,         placeItemFromMouse_hook,           placeItemFromMouse_orig,           NULL),
 		HOOK_ENTRY("InventoryItemBase::canStackWith",         InventoryItemBase::canStackWith,                canStackWith_hook,                 canStackWith_orig,                 NULL),
-		HOOK_ENTRY("InventoryGUI::takeCertainAmountFrom",     InventoryGUIAccess::takeCertainAmountFrom,      takeCertainAmountFrom_hook,        takeCertainAmountFrom_orig,        NULL),
+		HOOK_ENTRY("RootObjectFactory::copyItem",             RootObjectFactory::copyItem,                    copyItem_hook,                     copyItem_orig,                     &RotationState::hookCopyOK),
 		HOOK_ENTRY("InventoryItemBase::addQuantity",          InventoryItemBase::addQuantity,                 addQuantity_hook,                  addQuantity_orig,                  NULL),
 		HOOK_ENTRY("InventoryGUI::sectionMouseButtonReleased", InventoryGUIAccess::sectionMouseButtonReleased, sectionMouseButtonReleased_hook,  sectionMouseButtonReleased_orig,   NULL)
 	};
@@ -658,9 +720,9 @@ __declspec(dllexport) void startPlugin()
 	}
 
 	// TryRotateItem / TryRotateCursorItem / KenshiRotate_CanRotate each refuse
-	// with TR_ERR_HOOKS_FAILED if either flag is false; startup only logs.
-	if (!RotationState::hookSaveOK || !RotationState::hookLoadOK)
-		ErrorLog("[KenshiRotate] WARNING: persistence hooks incomplete — rotation will be disabled");
+	// with TR_ERR_HOOKS_FAILED if any required hook failed; startup only logs.
+	if (!RotationState::HooksReady())
+		ErrorLog("[KenshiRotate] WARNING: required hooks (save/load/copyItem) incomplete — rotation will be disabled");
 
 	DebugLog("[KenshiRotate] Plugin started successfully");
 }
@@ -691,7 +753,7 @@ __declspec(dllexport) int KenshiRotate_CanRotate(void* item)
 		return 0;
 	if (it->itemWidth == it->itemHeight)
 		return 0;
-	if (!RotationState::hookSaveOK || !RotationState::hookLoadOK)
+	if (!RotationState::HooksReady())
 		return 0;
 	return 1;
 }
@@ -709,7 +771,7 @@ __declspec(dllexport) int KenshiRotate_SetRotated(void* item, int rotated, void*
 		return 0;
 	if (it->itemWidth == it->itemHeight)
 		return 0;
-	if (!RotationState::hookSaveOK || !RotationState::hookLoadOK)
+	if (!RotationState::HooksReady())
 		return 0;
 
 	bool target = (rotated != 0);
@@ -717,7 +779,7 @@ __declspec(dllexport) int KenshiRotate_SetRotated(void* item, int rotated, void*
 		return 1;
 
 	if (inventoryGUI)
-		return RotateInSection(it, static_cast<InventoryGUI*>(inventoryGUI), target) ? 1 : 0;
+		return RotateInSection(it, static_cast<InventoryGUI*>(inventoryGUI), target) == ROTATE_OK ? 1 : 0;
 	return RotationState::ApplyRotationState(it, target) ? 1 : 0;
 }
 

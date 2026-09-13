@@ -11,5 +11,6 @@ ERR_EQUIPPED=回転できません: 装備中です
 ERR_SQUARE=回転できません: 正方形です
 ERR_HOOKS_FAILED=回転できません: 保存/読込フック失敗
 ERR_NO_SPACE=回転できません: スペース不足
+ERR_LOCKED=回転できません: このインベントリにはアイテムを置けません
 NONE=なし
 SECONDARY_KEY_PREFIX=サブキー: 

@@ -8,6 +8,7 @@
 std::set<std::string> RotationState::s_rotatedItems;
 bool RotationState::hookSaveOK = false;
 bool RotationState::hookLoadOK = false;
+bool RotationState::hookCopyOK = false;
 
 std::string RotationState::GetHandleKey(Item* item)
 {

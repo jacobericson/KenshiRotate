@@ -11,5 +11,6 @@ ERR_EQUIPPED=Drehen nicht möglich: Gegenstand ist ausgerüstet
 ERR_SQUARE=Drehen nicht möglich: Gegenstand ist quadratisch
 ERR_HOOKS_FAILED=Drehen nicht möglich: Speicher-/Ladehooks fehlgeschlagen
 ERR_NO_SPACE=Drehen nicht möglich: nicht genug Platz
+ERR_LOCKED=Drehen nicht möglich: dieses Inventar nimmt keine Gegenstände an
 NONE=Keine
 SECONDARY_KEY_PREFIX=Zweittaste: 

@@ -11,5 +11,6 @@ ERR_EQUIPPED=无法旋转: 物品已装备
 ERR_SQUARE=无法旋转: 物品是正方形
 ERR_HOOKS_FAILED=无法旋转: 保存/加载钩子失败
 ERR_NO_SPACE=无法旋转: 空间不足
+ERR_LOCKED=无法旋转: 此物品栏不接受物品
 NONE=无
 SECONDARY_KEY_PREFIX=副键: 

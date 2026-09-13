@@ -21,6 +21,10 @@ public:
 
 	static bool hookSaveOK;
 	static bool hookLoadOK;
+	static bool hookCopyOK;
+
+	// Rotation is refused unless every required hook installed.
+	static bool HooksReady() { return hookSaveOK && hookLoadOK && hookCopyOK; }
 
 private:
 	static std::set<std::string> s_rotatedItems;

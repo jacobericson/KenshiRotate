@@ -11,5 +11,6 @@ ERR_EQUIPPED=회전 불가: 아이템 장착 중
 ERR_SQUARE=회전 불가: 정사각형 아이템
 ERR_HOOKS_FAILED=회전 불가: 저장/불러오기 훅 실패
 ERR_NO_SPACE=회전 불가: 공간 부족
+ERR_LOCKED=회전 불가: 이 인벤토리에는 아이템을 넣을 수 없음
 NONE=없음
 SECONDARY_KEY_PREFIX=보조 키: 

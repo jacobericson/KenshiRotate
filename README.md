@@ -51,7 +51,7 @@ Link dependencies: `KenshiLib.lib`, `MyGUIEngine_x64.lib`, `OgreMain_x64.lib`, `
 
 The plugin hooks eleven game functions via KenshiLib:
 
-1. **`InventoryGUI::update`** — Detects the configured rotation key and performs the rotation (remove item, swap dimensions, re-add with validation). Also handles cursor-held rotation and caches hovered item position for grab offset correction.
+1. **`InventoryGUI::update`** — Detects the configured rotation key and performs the rotation (checks the inventory accepts the item and has room for the rotated shape, then swaps dimensions and re-places it). Also handles cursor-held rotation and caches hovered item position for grab offset correction.
 2. **`InventoryIcon::_CONSTRUCTOR`** — Resizes icons and applies rotated textures when inventory icons are created. Detects cursor icons for cursor-held rotation tracking.
 3. **`InventorySectionGUI::getBestPositionSlot`** — Fixes grid highlight bounds for rotated items
 4. **`Item::serialiseInInventory`** — Saves rotation state into the item's GameData record
@@ -59,7 +59,7 @@ The plugin hooks eleven game functions via KenshiLib:
 6. **`OptionsWindow::update`** — Injects the key binding UI into the MODS tab and handles key capture
 7. **`InventoryGUI::placeItemFromMouse`** — Tracks when cursor-held items are placed or swapped
 8. **`InventoryItemBase::canStackWith`** — Prevents rotated and unrotated items from stacking together (bypassed during right-click quick-transfer)
-9. **`InventoryGUI::takeCertainAmountFrom`** — Propagates rotation state when splitting stacks
+9. **`RootObjectFactory::copyItem`** — Propagates rotation state to every copy made when a stack is split (dragging part of a stack, or transferring more than a stack limit allows)
 10. **`InventoryItemBase::addQuantity`** — Defense-in-depth block on cross-rotation quantity transfer (bypassed during right-click quick-transfer)
 11. **`InventoryGUI::sectionMouseButtonReleased`** — Marks the right-click quick-transfer window so hooks 8 and 10 allow the merge
 
@@ -75,7 +75,7 @@ If you uninstall KenshiRotate, all previously rotated items will revert to their
 
 ## Known Limitations
 
-None.
+- Items can't be rotated in inventories that don't accept items, such as animal inventories. You'll see "Cannot rotate: this inventory doesn't accept items".
 
 ## Bug Reports
 

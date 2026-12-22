@@ -801,4 +801,13 @@ __declspec(dllexport) void KenshiRotate_RefreshVisuals(void* inventoryGUI)
 	}
 }
 
+// Allows to toggle QuickTransfer in case your mod moves items between storages. When on - make sure transfered items stacks (if rotation differs) and "mono" storages accept rotated items.
+// You should set it to previous value as soon as transfers finished
+__declspec(dllexport) int KenshiRotate_SetQuickTransfer(int on)
+{
+	bool prev = g_inQuickTransfer;
+	g_inQuickTransfer = (on != 0);
+	return prev ? 1 : 0;
+}
+
 } // extern "C"
